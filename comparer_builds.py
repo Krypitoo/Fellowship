@@ -31,8 +31,10 @@ TOKEN_URL = "https://www.fellowshiplogs.com/oauth/token"
 API_URL = "https://www.fellowshiplogs.com/api/v2/client"
 USER_AGENT = "PersonalBuildSummary/1.0 (usage personnel, non commercial)"
 
-# Les 7 donjons de la zone "Halloween Reset"
+# Donjons de secours (zone "Halloween Reset") si la saison en cours ne peut pas etre lue.
+# Par defaut, les donjons sont ceux de la saison en cours (voir current_season).
 DEFAULT_ENCOUNTERS = [150006, 150007, 150012, 150013, 150021, 150024, 150025]
+RAID_BOSSES = {"Ruins of Regath", "Scryer's Peak", "Crown of the Wild", "Xul, The Blood Monolith"}
 KNOWN_HEROES = ["Helena", "Mara", "Elarion", "Xavian", "Sylvie", "Ardeos",
                 "Tariq", "Vigour", "Meiko", "Rime", "Aeona", "Gunde"]
 
@@ -160,6 +162,18 @@ def fetch_rankings_page(client, encounter, hero, page):
         result = json.loads(result)
     cache_put(name, result)
     return result
+
+
+def current_season(client):
+    """Zone de la saison en cours (la plus recente non figee) et ses donjons, sans les boss de raid."""
+    data = client.query("worldData { zones { id name frozen encounters { id name } } }")
+    zones = [z for z in data["worldData"]["zones"] or [] if not z.get("frozen")]
+    if not zones:
+        return None, []
+    z = max(zones, key=lambda z: z["id"])
+    encs = sorted(e["id"] for e in z.get("encounters") or []
+                  if e.get("name") not in RAID_BOSSES and e["id"] % 1000 < 29)
+    return z["name"], encs
 
 
 def fetch_encounter_name(client, encounter):
@@ -744,8 +758,8 @@ def main():
     ap.add_argument("--hero", nargs="+", help="un ou plusieurs heros, ex. Helena Mara")
     ap.add_argument("--all", action="store_true", help="tous les heros connus")
     ap.add_argument("--top", type=int, default=30, help="joueurs par heros et par donjon")
-    ap.add_argument("--encounter", nargs="+", type=int, default=DEFAULT_ENCOUNTERS,
-                    help="identifiants de donjons (ex. 150006)")
+    ap.add_argument("--encounter", nargs="+", type=int, default=None,
+                    help="identifiants de donjons (par defaut : ceux de la saison en cours)")
     args = ap.parse_args()
 
     cid = os.environ.get("FELLOWSHIP_CLIENT_ID")
@@ -757,6 +771,14 @@ def main():
     heroes = KNOWN_HEROES if args.all else (args.hero or ["Helena"])
     client = Client(cid, secret)
     OUT_DIR.mkdir(exist_ok=True)
+    if not args.encounter:
+        try:
+            saison, args.encounter = current_season(client)
+            print(f"Saison en cours : {saison} ({len(args.encounter)} donjons : {args.encounter})")
+        except (RuntimeError, KeyError, TypeError) as e:
+            print(f"Saison en cours illisible ({e}) : donjons par defaut")
+        if not args.encounter:
+            args.encounter = DEFAULT_ENCOUNTERS
     for hero in heroes:
         print(f"== {hero} ==")
         builds = collect_builds(client, hero, args.encounter, args.top)
