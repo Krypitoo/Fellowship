@@ -36,7 +36,7 @@ jobs:
         env:
           FELLOWSHIP_CLIENT_ID: ${{ secrets.FELLOWSHIP_CLIENT_ID }}
           FELLOWSHIP_CLIENT_SECRET: ${{ secrets.FELLOWSHIP_CLIENT_SECRET }}
-        run: python comparer_builds.py --all --top 30 > collecte.log 2>&1 || (tail -40 collecte.log; exit 1)
+        run: python -u comparer_builds.py --all --top 30 --minutes 270
 
       - name: Builds des joueurs suivis
         continue-on-error: true

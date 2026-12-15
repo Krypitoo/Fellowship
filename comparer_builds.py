@@ -39,7 +39,7 @@ KNOWN_HEROES = ["Helena", "Mara", "Elarion", "Xavian", "Sylvie", "Ardeos",
                 "Tariq", "Vigour", "Meiko", "Rime", "Aeona", "Gunde"]
 
 SAFETY = 0.9               # on attend la remise a zero a 90 % du quota
-RANKING_CACHE_HOURS = 6    # duree de vie du cache des classements
+RANKING_CACHE_HOURS = 20   # duree de vie du cache des classements (relus une fois par jour)
 MAX_RANKING_PAGES = 5
 RATE = "rateLimitData { pointsSpentThisHour limitPerHour pointsResetIn }"
 
@@ -234,30 +234,54 @@ def find_player(players, name, hero):
     return None
 
 
-def collect_builds(client, hero, encounters, top):
-    builds = []
-    for enc in encounters:
-        enc_name = fetch_encounter_name(client, enc)
-        entries = select_entries(client, enc, hero, top)
-        print(f"  [{hero}] donjon {enc} : {len(entries)} joueurs retenus")
-        for i, e in enumerate(entries, 1):
-            rep = e["report"]
-            print(f"    {i}/{len(entries)} {e['name']}".ljust(60), end="\r")
+def collect_all(client, heroes, encounters, top, deadline=None):
+    """Builds du top `top` de chaque heros et donjon.
+    Les combats sont lus rang par rang (tous les n-iemes de tous les heros et donjons avant
+    les (n+1)-iemes) : si le temps manque, chaque heros a deja ses meilleurs joueurs.
+    Passe `deadline` (time.time()), on n'interroge plus l'API : seuls les combats deja en
+    cache sont utilises, les autres seront lus a la prochaine mise a jour."""
+    late = lambda: deadline is not None and time.time() > deadline
+    taches, names = [], {}
+    for hero in heroes:
+        for enc in encounters:
+            if enc not in names:
+                names[enc] = fetch_encounter_name(client, enc)
             try:
-                players = fetch_fight_players(client, rep["code"], rep["fightID"])
-            except (KeyError, TypeError) as err:
-                print(f"\n    ignore : {e['name']} (rapport illisible : {err!r})")
-                continue
-            p = find_player(players, e["name"], hero)
-            if not p or not p.get("combatantInfo"):
-                print(f"\n    ignore : {e['name']} (pas d'infos de build)")
-                continue
-            builds.append({"player": e["name"], "encounter": enc, "encounterName": enc_name,
-                           "score": e.get("score"), "difficulty": e.get("hardModeLevel"),
-                           "report": rep["code"], "fight": rep["fightID"],
-                           "info": p["combatantInfo"]})
-        print()
+                entries = [] if late() else select_entries(client, enc, hero, top)
+            except RuntimeError as err:
+                print(f"  [{hero}] donjon {enc} : classement illisible ({err})")
+                entries = []
+            print(f"  [{hero}] donjon {enc} : {len(entries)} joueurs retenus")
+            taches += [(i, hero, enc, e) for i, e in enumerate(entries)]
+    taches.sort(key=lambda t: t[0])
+    builds = {h: [] for h in heroes}
+    reportes = 0
+    for n, (i, hero, enc, e) in enumerate(taches, 1):
+        rep = e["report"]
+        if late() and cache_get(f"fight_{rep['code']}_{rep['fightID']}.json") is None:
+            reportes += 1
+            continue
+        if n % 100 == 0:
+            print(f"  {n}/{len(taches)} combats (quota {client.spent:.0f}/{client.limit:.0f})", flush=True)
+        try:
+            players = fetch_fight_players(client, rep["code"], rep["fightID"])
+        except (KeyError, TypeError, RuntimeError) as err:
+            print(f"    ignore : {e['name']} (rapport illisible : {err!r})")
+            continue
+        p = find_player(players, e["name"], hero)
+        if not p or not p.get("combatantInfo"):
+            continue
+        builds[hero].append({"player": e["name"], "encounter": enc, "encounterName": names[enc],
+                             "score": e.get("score"), "difficulty": e.get("hardModeLevel"),
+                             "report": rep["code"], "fight": rep["fightID"],
+                             "info": p["combatantInfo"]})
+    if reportes:
+        print(f"Temps ecoule : {reportes} combats restent a lire, ils le seront a la prochaine mise a jour.")
     return builds
+
+
+def collect_builds(client, hero, encounters, top):
+    return collect_all(client, [hero], encounters, top)[hero]
 
 
 # --------------------------------------------------------------------------
@@ -758,6 +782,8 @@ def main():
     ap.add_argument("--hero", nargs="+", help="un ou plusieurs heros, ex. Helena Mara")
     ap.add_argument("--all", action="store_true", help="tous les heros connus")
     ap.add_argument("--top", type=int, default=30, help="joueurs par heros et par donjon")
+    ap.add_argument("--minutes", type=float, default=None,
+                    help="temps maximum de lecture des combats (le reste attend la prochaine fois)")
     ap.add_argument("--encounter", nargs="+", type=int, default=None,
                     help="identifiants de donjons (par defaut : ceux de la saison en cours)")
     args = ap.parse_args()
@@ -779,22 +805,19 @@ def main():
             print(f"Saison en cours illisible ({e}) : donjons par defaut")
         if not args.encounter:
             args.encounter = DEFAULT_ENCOUNTERS
+    deadline = time.time() + args.minutes * 60 if args.minutes else None
+    tous = collect_all(client, heroes, args.encounter, args.top, deadline)
+    # la saison a change : on efface les anciens fichiers pour ne publier que la saison en cours
+    for f in OUT_DIR.glob("builds_*.json"):
+        f.unlink()
     for hero in heroes:
-        print(f"== {hero} ==")
-        builds = collect_builds(client, hero, args.encounter, args.top)
+        builds = tous[hero]
+        print(f"== {hero} : {len(builds)} builds ==")
         if not builds:
-            print(f"  Aucun build exploitable pour {hero}.")
             continue
-        report = build_report(hero, builds, args.encounter)
-        (OUT_DIR / f"resume_{hero}.md").write_text(report, encoding="utf-8")
-        (OUT_DIR / f"resume_{hero}.html").write_text(
-            build_html(hero, builds, args.encounter), encoding="utf-8")
         (OUT_DIR / f"builds_{hero}.json").write_text(
             json.dumps(builds, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(report)
-        print(f"  -> ecrit dans {OUT_DIR / ('resume_' + hero + '.md')} et resume_{hero}.html")
-        print(f"  Quota utilise cette heure : {client.spent:.0f}/{client.limit:.0f}")
-
+    print(f"Quota utilise cette heure : {client.spent:.0f}/{client.limit:.0f}")
 
 if __name__ == "__main__":
     main()

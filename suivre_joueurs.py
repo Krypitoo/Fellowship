@@ -19,7 +19,23 @@ import time
 import urllib.request
 from pathlib import Path
 
-from comparer_builds import Client, KNOWN_HEROES, OUT_DIR, cache_get, cache_put, fetch_fight_players
+from comparer_builds import Client, KNOWN_HEROES, OUT_DIR, cache_get, cache_put, fetch_fight_players, current_season
+
+_SAISON = None
+
+
+def season_encounters(client):
+    """Donjons de la saison en cours : les combats des saisons precedentes sont ignores."""
+    global _SAISON
+    if _SAISON is None:
+        try:
+            nom, encs = current_season(client)
+            _SAISON = set(encs)
+            print(f"Saison en cours : {nom}")
+        except Exception as e:
+            print(f"Saison en cours illisible ({e}) : tous les combats sont pris en compte")
+            _SAISON = set()
+    return _SAISON
 
 HERE = Path(__file__).resolve().parent
 LISTE = HERE / "joueurs.json"
@@ -123,11 +139,14 @@ def find_builds(client, nom, heros=None):
     reports = recent_reports(client, nom)
     if reports is None:
         return [], "joueur introuvable sur Fellowship Logs"
+    saison = season_encounters(client)
     combats = []   # (date, code du log, combat, heros joues par `nom`)
     for rep in reports:
         info = report_fights(client, rep["code"], rep.get("startTime"))
         debut = info.get("startTime") or rep.get("startTime") or 0
         for f in info["fights"]:
+            if saison and f.get("encounterID") not in saison:
+                continue
             joues = {h for n, h in f["players"] if n == nom and h in KNOWN_HEROES and (not heros or h == heros)}
             if joues:
                 combats.append((debut + (f.get("startTime") or 0), rep["code"], f, joues))
@@ -149,7 +168,7 @@ def find_builds(client, nom, heros=None):
         if heros and heros in found:
             break
     if not found:
-        return [], "aucun combat de donjon trouvé dans les derniers logs" + (f" avec {heros}" if heros else "")
+        return [], "aucun donjon de la saison en cours dans les derniers logs" + (f" avec {heros}" if heros else "")
     return list(found.values()), None
 
 
