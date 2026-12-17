@@ -182,7 +182,7 @@ h2 .h2x+*{order:3}
 .adv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}
 .adv>div{min-width:0}
 .adv h3.lvl{border:0;padding:0;background:none;box-shadow:none;display:block;margin:0 0 8px;font:600 13px var(--body);text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
-.adv h3.lvl.opt{color:var(--legend)} .adv h3.lvl.acc{color:var(--core)}
+.adv h3.lv-opt{color:var(--legend)} .adv h3.lv-acc{color:var(--core)}
 .alist{display:flex;flex-wrap:wrap;gap:6px}
 .ait{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;padding:3px 8px 3px 4px;font-size:13.5px;background:var(--bg)}
 .ait b{font-variant-numeric:tabular-nums}
@@ -778,7 +778,7 @@ document.addEventListener("change", e => {
 // Les builds conseillés sont des fichiers conseils/<Héros>-<niveau>-<date>.json du dépôt GitHub :
 // seul le propriétaire du dépôt peut les publier. Le site prend le plus récent par héros et niveau.
 const REPO = "Krypitoo/Fellowship";
-const ADV_LEVELS = [["accessible","Accessible","acc"],["optimal","Optimal","opt"]];
+const ADV_LEVELS = [["accessible","Accessible","lv-acc"],["optimal","Optimal","lv-opt"]];
 (function(){ const q = new URLSearchParams(location.search).get("admin");
   try{ if(q === "0") localStorage.removeItem("fellowship-admin"); else if(q !== null) localStorage.setItem("fellowship-admin","1"); }catch(e){} })();
 function isAdmin(){ try{ return localStorage.getItem("fellowship-admin") === "1"; }catch(e){ return false; } }
