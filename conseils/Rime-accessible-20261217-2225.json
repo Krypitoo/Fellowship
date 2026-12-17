@@ -1,0 +1,59 @@
+{
+ "hero": "Rime",
+ "niveau": "accessible",
+ "date": "2026-12-17T21:25:15.427Z",
+ "note": "",
+ "build": {
+  "talents": [
+   "Chilling Finesse",
+   "Cascading Blitz",
+   "Avalanche",
+   "Coalescing Frost",
+   "Soulfrost Torrent",
+   "Supreme Torrent",
+   "Cold Shower",
+   "Biting Cold",
+   "Bursting Swallows"
+  ],
+  "stats": {
+   "Crit": 225,
+   "Expertise": 107,
+   "Haste": 252,
+   "Spirit": 51
+  },
+  "gems": {
+   "Sapphire": 0,
+   "Emerald": 3,
+   "Ruby": 1,
+   "Diamond": 1,
+   "Topaz": 0,
+   "Amethyst": 2
+  },
+  "neck": [
+   "The Lake",
+   "The Beetle",
+   "The Mountain"
+  ],
+  "orbs": [
+   "Orb of Hidden Riches",
+   "Orb of Gathering Storms"
+  ],
+  "legendary": "Northlander's Helm",
+  "special": "Voidbringer's Touch",
+  "aspects": {
+   "Amethyst Splinters": 1,
+   "Emerald Judgement": 1,
+   "Martial Initiative": 1,
+   "Brave Machinations": 1,
+   "Visions of Grandeur": 1
+  },
+  "sigils": {
+   "Hunter's Focus": 4,
+   "Seized Opportunity": 1,
+   "Vengeful Soul": 1
+  },
+  "blessings": {
+   "The Vehement": 4
+  }
+ }
+}
