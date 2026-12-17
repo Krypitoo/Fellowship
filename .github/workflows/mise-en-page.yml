@@ -11,6 +11,7 @@ on:
       - descriptions.json
       - liens_fellows.json
       - gemmes.json
+      - conseils/**
   workflow_dispatch:
 
 permissions:

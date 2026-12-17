@@ -179,6 +179,21 @@ h2 .h2x+*{order:3}
 .opt.sel{border:2px solid var(--accent);background:var(--accent-soft);padding:4px 9px;font-weight:600}
 .opt:disabled{opacity:.45;cursor:not-allowed}
 .opt .ic{margin-right:0}
+.adv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}
+.adv>div{min-width:0}
+.adv h3.lvl{border:0;padding:0;background:none;box-shadow:none;display:block;margin:0 0 8px;font:600 13px var(--body);text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.adv h3.lvl.opt{color:var(--legend)} .adv h3.lvl.acc{color:var(--core)}
+.alist{display:flex;flex-wrap:wrap;gap:6px}
+.ait{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;padding:3px 8px 3px 4px;font-size:13.5px;background:var(--bg)}
+.ait b{font-variant-numeric:tabular-nums}
+.ait.diff{border-color:color-mix(in srgb,var(--legend) 55%,var(--line))}
+.arow{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.arow b{font-variant-numeric:tabular-nums}
+.anote{white-space:pre-wrap;font-size:14.5px;line-height:1.5;margin:0}
+.adv-head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.admin-box{border-top:1px dashed var(--line);margin-top:12px;padding-top:12px}
+.admin-box textarea{width:100%;box-sizing:border-box;font:14px var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+@media (max-width:600px){.adv{grid-template-columns:minmax(0,1fr)}.adv>div+div{margin-top:14px}}
 @media (max-width:480px){.pgem{grid-template-columns:1fr}.pstat{grid-template-columns:70px minmax(0,1fr) 64px}}
 .grow,.gtl{display:grid;grid-template-columns:100px minmax(0,1fr) 52px;gap:10px;align-items:center;padding:4px 0}
 .grow .v{text-align:right;font:600 13px var(--mono)}
@@ -434,6 +449,7 @@ function renderTabs(){
 function render(){
   if(mode === "plan") return renderPlan();
   if(mode === "cmp") return renderCmp();
+  if(mode === "adv") return renderAdv();
   const H = DATA.heroes[hero];
   const A = enc === "all" ? H.all : H.byEncounter[enc];
   const encs = Object.keys(H.byEncounter);
@@ -592,6 +608,7 @@ const curBuild = () => { const S = heroStore(); return S.builds[S.cur]; };
 function modeSwitch(){
   return `<div class="modes" role="tablist" aria-label="Affichage">
     <button type="button" class="mode" data-mode="stats" aria-selected="${mode==="stats"}">Analyse du top 30</button>
+    <button type="button" class="mode" data-mode="adv" aria-selected="${mode==="adv"}">Build conseillé</button>
     <button type="button" class="mode" data-mode="plan" aria-selected="${mode==="plan"}">Mon build objectif</button>
     <button type="button" class="mode" data-mode="cmp" aria-selected="${mode==="cmp"}">Suivre mon build</button></div>`;
 }
@@ -640,6 +657,11 @@ function renderPlan(){
     ${planUi.imp?`<div class="pb-box"><label for="impCode">Colle un code de build exporté :</label>
       <textarea id="impCode" rows="3" placeholder="Code du build"></textarea><button type="button" class="btn" data-act="imp-go">Importer ce build</button></div>`:""}
     ${planUi.msg?`<p class="pb-msg">${esc(planUi.msg)}</p>`:""}
+    ${isAdmin()?`<div class="admin-box"><label for="advNote"><b>Publier comme build conseillé</b> (visible par tous dans l'onglet « Build conseillé »). Commentaire :</label>
+      <textarea id="advNote" rows="3" placeholder="Pourquoi ces choix, priorités, alternatives…"></textarea>
+      <div class="pb-row actions"><button type="button" class="btn" data-act="adv-pub" data-lvl="accessible">Publier en « Accessible »</button>
+      <button type="button" class="btn" data-act="adv-pub" data-lvl="optimal">Publier en « Optimal »</button></div>
+      <p class="note">GitHub s'ouvre avec le fichier déjà rempli : clique sur « Commit changes ». Le site est à jour une minute plus tard.</p></div>`:""}
 
   </section>
   <div class="grid">
@@ -725,6 +747,7 @@ function planClick(t){
     case "copy": { const ta=$("#expCode"); const done=()=>flash("Code copié");
       if(navigator.clipboard) navigator.clipboard.writeText(ta.value).then(done, ()=>{ ta.select(); flash("Sélectionné : Ctrl+C pour copier"); });
       else { ta.select(); flash("Sélectionné : Ctrl+C pour copier"); } return; }
+    case "adv-pub": advPublish(B, t.dataset.lvl, ($("#advNote")||{}).value || ""); return;
     case "imp-go": {
       let o; try{ o = JSON.parse(decodeURIComponent(escape(atob($("#impCode").value.trim())))); }catch(e){ o = null; }
       if(!o || !o.build || !o.hero || !DATA.heroes[o.hero]){ planUi.msg = "Code non reconnu : vérifie que tu as copié le code en entier."; renderPlan(); return; }
@@ -750,6 +773,78 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => {
   if(mode === "plan" && e.target.id === "buildSel"){ heroStore().cur = e.target.value; planUi = {exp:false,imp:false,del:false,msg:""}; saveStore(); renderPlan(); }
 });
+
+// ======================= Build conseillé (écrit par l'auteur du site, lu par tous) =======================
+// Les builds conseillés sont des fichiers conseils/<Héros>-<niveau>-<date>.json du dépôt GitHub :
+// seul le propriétaire du dépôt peut les publier. Le site prend le plus récent par héros et niveau.
+const REPO = "Krypitoo/Fellowship";
+const ADV_LEVELS = [["accessible","Accessible","acc"],["optimal","Optimal","opt"]];
+(function(){ const q = new URLSearchParams(location.search).get("admin");
+  try{ if(q === "0") localStorage.removeItem("fellowship-admin"); else if(q !== null) localStorage.setItem("fellowship-admin","1"); }catch(e){} })();
+function isAdmin(){ try{ return localStorage.getItem("fellowship-admin") === "1"; }catch(e){ return false; } }
+function advPublish(B, lvl, note){
+  const d = new Date(), pad = n => String(n).padStart(2,"0");
+  const stamp = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+  const build = JSON.parse(JSON.stringify(B)); delete build.name;
+  const body = JSON.stringify({hero, niveau:lvl, date:d.toISOString(), note:note.trim(), build}, null, 1);
+  const url = `https://github.com/${REPO}/new/main/conseils?filename=${encodeURIComponent(`${hero}-${lvl}-${stamp}.json`)}&value=${encodeURIComponent(body)}`;
+  const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
+}
+function advCopy(lvl){
+  const C = ((DATA.advice||{})[hero]||{})[lvl]; if(!C) return;
+  const lab = ADV_LEVELS.find(l=>l[0]===lvl)[1];
+  const S = heroStore(), id = newId();
+  S.builds[id] = Object.assign(emptyBuild(`Conseillé – ${lab}`), JSON.parse(JSON.stringify(C.build)), {name:`Conseillé – ${lab}`});
+  S.cur = id; saveStore(); mode = "plan"; try{ localStorage.setItem("mode", mode); }catch(e){}
+  planUi.msg = `Build conseillé « ${lab} » copié dans tes builds : tu peux l'ajuster et le suivre dans « Suivre mon build ».`; render();
+}
+function renderAdv(){
+  const A = DATA.heroes[hero].all, adv = (DATA.advice||{})[hero] || {};
+  const lv = ADV_LEVELS.filter(l=>adv[l[0]]);
+  const head = `<div class="hero-head"><h1 class="hname" style="--hc:${heroColor(hero)}">${esc(hero)}</h1>${modeSwitch()}</div>`;
+  if(!lv.length){
+    $("#app").innerHTML = head + `<section class="panel full"><p class="empty">Pas encore de build conseillé pour ${esc(hero)}.${isAdmin()?" Prépare-le dans « Mon build objectif » puis publie-le depuis le cadre « Publier comme build conseillé ».":""}</p></section>`;
+    return;
+  }
+  const tl = talentList(A), costOf = n => (tl.find(t=>t.name===n)||{}).cost || 0;
+  const other = lvl => adv[lvl==="accessible"?"optimal":"accessible"];
+  // pour chaque section, une colonne par niveau ; les choix qui different entre les deux sont soulignes
+  const cols = f => `<div class="adv">${lv.map(([k,lab,c])=>`<div><h3 class="lvl ${c}">${lab}</h3>${f(adv[k].build, other(k) && other(k).build, k)}</div>`).join("")}</div>`;
+  const item = (n, extra, diff) => `<span class="ait${diff?" diff":""}">${ic(n)}<span>${esc(n)}</span>${extra!=null?` <b>${extra}</b>`:""}</span>`;
+  const list = (arr, o, fmt) => arr.length ? `<div class="alist">${arr.map(n=>item(n, fmt?fmt(n):null, o && !o.includes(n))).join("")}</div>` : '<p class="empty">–</p>';
+  const lvls = (g, o) => { const e = Object.entries(g||{}).sort((a,b)=>b[1]-a[1]);
+    return e.length ? `<div class="alist">${e.map(([n,v])=>item(n, v, o && (o[n]||0)!==v)).join("")}</div>` : '<p class="empty">–</p>'; };
+  const dateOf = k => new Date(adv[k].date).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"});
+  $("#app").innerHTML = head + `
+  <section class="panel full">
+    <span class="infoi corner" tabindex="0" role="img" aria-label="À propos" data-info="${esc("Builds proposés après analyse du top 30.\n\nAccessible : un objectif réaliste à viser en premier.\nOptimal : le build « parfait » vers lequel progresser.\n\nLes choix encadrés en orange diffèrent entre les deux. « Copier dans mes builds » l'ajoute à « Mon build objectif » pour le suivre ensuite.")}">i</span>
+    <h2>Le mot de l'auteur</h2>
+    ${cols((b,o,k)=>`${adv[k].note?`<p class="anote">${esc(adv[k].note)}</p>`:'<p class="empty">Pas de commentaire.</p>'}
+      <p class="note" style="margin-top:10px">Publié le ${dateOf(k)}</p>
+      <button type="button" class="btn" data-act="adv-copy" data-lvl="${k}">Copier dans mes builds</button>`)}
+  </section>
+  <div class="grid">
+    <section class="panel full"><h2>Talents</h2>
+      ${cols((b,o)=>{ const ts = tl.filter(t=>b.talents.includes(t.name)).map(t=>t.name).concat(b.talents.filter(n=>!tl.some(t=>t.name===n)));
+        return `<p class="note" style="margin:0 0 8px">${ts.reduce((s,n)=>s+costOf(n),0)} / ${TALENT_POINTS} points</p>${list(ts, o && o.talents, n=>costOf(n)||null)}`; })}
+    </section>
+    <section class="panel"><h2>Stats secondaires</h2>
+      ${cols((b,o)=>STAT_KEYS.map(k=>`<div class="arow"><span>${STAT_FR[k]}</span><b>${b.stats&&b.stats[k]!=null?fr(b.stats[k]):"–"}</b></div>`).join(""))}
+    </section>
+    <section class="panel"><h2>Paliers de gemmes</h2>
+      ${cols((b,o)=>GEM_ORDER.map(k=>{ const i=(b.gems||{})[k]; return `<div class="arow"><span class="gtip" data-gem="${k}" tabindex="0"><span class="dot" style="background:${GEM[k][1]}"></span>${GEM[k][0]}</span><b>${i!=null?TIER_LAB[i]:"–"}</b></div>`; }).join(""))}
+    </section>
+    <section class="panel"><h2>Aspects</h2>${cols((b,o)=>lvls(b.aspects, o && o.aspects))}</section>
+    <section class="panel"><h2>Sigils</h2>${cols((b,o)=>lvls(b.sigils, o && o.sigils))}</section>
+    <section class="panel"><h2>Bénédictions</h2>${cols((b,o)=>lvls(b.blessings, o && o.blessings))}</section>
+    <section class="panel"><h2>Légendaire, orbes et cou</h2>
+      ${cols((b,o)=>`<h3>Légendaire</h3>${list(b.legendary?[b.legendary]:[], o && [o.legendary])}
+        ${b.special?`<h3>Effet spécial</h3>${list([b.special], o && [o.special])}`:""}
+        <h3>Orbes</h3>${list(b.orbs||[], o && (o.orbs||[]))}
+        <h3>Cou</h3>${list(b.neck||[], o && o.neck)}`)}
+    </section>
+  </div>`;
+}
 
 // Pseudo du visiteur et suivis demandes (gardes dans ce navigateur)
 const PSEUDO_RE = /^[^\W_][\w' .-]{1,23}$/u;
@@ -939,6 +1034,7 @@ document.addEventListener("click", e => {
   if(mode === "cmp" && e.target.closest("[data-act=refresh]")){ doRefresh(); return; }
   const hl = e.target.closest(".herolink"); if(hl){ location.hash = hl.dataset.h; return; }
   if(mode === "plan"){ const a = e.target.closest("[data-act]"); if(a && !a.disabled) planClick(a); return; }
+  if(mode === "adv"){ const a = e.target.closest("[data-act=adv-copy]"); if(a) advCopy(a.dataset.lvl); return; }
   const c = e.target.closest(".chip"); if(c){ enc = c.dataset.e; render(); }
 });
 window.addEventListener("hashchange", () => select(decodeURIComponent(location.hash.slice(1))));
@@ -1061,7 +1157,7 @@ document.getElementById("themeBtn").addEventListener("click", () => {
 (function init(){
   const d = new Date(DATA.generated);
   $("#foot").innerHTML = `Mis à jour le ${d.toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"})} à ${d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})} · Données : classements Fellowship Logs (top 30 par héros et par donjon), médianes sans pondération.`;
-  try{ const m = localStorage.getItem("mode"); mode = (m === "plan" || m === "cmp") ? m : "stats"; }catch(e){}
+  try{ const m = localStorage.getItem("mode"); mode = (m === "plan" || m === "cmp" || m === "adv") ? m : "stats"; }catch(e){}
   // une fois le suivi demande, le site s'ouvre sur « Suivre mon build »
   if(DATA.form && getPseudo() && Object.keys(followed()).length) mode = "cmp";
   let start = decodeURIComponent(location.hash.slice(1));

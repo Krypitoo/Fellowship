@@ -453,6 +453,19 @@ def render(data, out, fragment):
     links_file = HERE / "liens_fellows.json"   # liens fellows.gg releves sur leurs pages
     if links_file.exists():
         data["links"] = json.loads(links_file.read_text(encoding="utf-8"))
+    # builds conseilles : conseils/<Heros>-<niveau>-<date>.json, le plus recent par heros et niveau
+    advice = {}
+    for f in sorted((HERE / "conseils").glob("*.json")):
+        try:
+            c = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError as e:
+            print(f"  conseil illisible ignore : {f.name} ({e})")
+            continue
+        if c.get("hero") and c.get("niveau") in ("accessible", "optimal") and isinstance(c.get("build"), dict):
+            cur = advice.setdefault(c["hero"], {}).get(c["niveau"])
+            if not cur or (c.get("date") or "") >= (cur.get("date") or ""):
+                advice[c["hero"]][c["niveau"]] = {k: c.get(k) for k in ("date", "note", "build")}
+    data["advice"] = advice
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/null", payload)
     if not fragment:
