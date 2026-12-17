@@ -1,0 +1,54 @@
+{
+ "hero": "Xavian",
+ "niveau": "accessible",
+ "date": "2026-12-17T21:25:01.973Z",
+ "note": "",
+ "build": {
+  "talents": [
+   "Vanguard of Vengeance",
+   "Invictus",
+   "Golden Hour",
+   "Magic Ward",
+   "Hallowed Shield",
+   "Tempered Descent",
+   "Solar Burn"
+  ],
+  "stats": {
+   "Crit": 200,
+   "Expertise": 148,
+   "Haste": 165,
+   "Spirit": 173
+  },
+  "gems": {
+   "Sapphire": 3,
+   "Emerald": 3,
+   "Ruby": 0,
+   "Diamond": 0,
+   "Topaz": 0,
+   "Amethyst": 0
+  },
+  "neck": [
+   "The Stag",
+   "The Oak",
+   "The Mountain"
+  ],
+  "legendary": "Northlander's Harness",
+  "special": "Al'zerac's Shackle",
+  "aspects": {
+   "Martial Initiative": 4,
+   "Visions of Grandeur": 1,
+   "Brave Machinations": 4,
+   "Emerald Judgement": 1
+  },
+  "sigils": {
+   "Seized Opportunity": 1,
+   "Inspired Allegiance": 1,
+   "Hunter's Focus": 2
+  },
+  "blessings": {},
+  "orbs": [
+   "Orb of Hidden Riches",
+   "Orb of Gathering Storms"
+  ]
+ }
+}
